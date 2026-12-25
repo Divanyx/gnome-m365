@@ -3,6 +3,9 @@
 Microsoft Teams and Outlook as light GNOME apps: Rust, GTK 4, libadwaita and the
 system's WebKitGTK 6.0. No Electron, no bundled browser. Not affiliated with Microsoft.
 
+> **Early version.** Built and tested on CachyOS with GNOME 51. Calls, screen sharing and
+> the look of the signed-in apps have not been verified yet. Reports are welcome.
+
 Both show Microsoft's own web clients, so sign-in and features are Microsoft's.
 Everything around them is native.
 
