@@ -13,7 +13,7 @@ Everything around them is native.
 - Links open in the default browser. Teams links open in Gnoteams, Outlook links in Gnoutlook.
 - Native notifications, downloads, and sign-in and pop-out windows.
 - Closing the window keeps the app in the background; Ctrl+Q quits.
-- A hidden page over the memory limit (1024 MiB by default) is restarted, never
+- A hidden page over the memory limit (3 GiB for Teams, 1.5 GiB for Outlook by default) is restarted, never
   during a call, a download or with unsent text.
 
 ## Install
@@ -27,6 +27,8 @@ Default mail app: `xdg-mime default io.github.divanyx.Gnoutlook.desktop x-scheme
 
 ## Limits
 
+- Memory is mostly Microsoft's page: measured right after signing in, about 2 GB for Teams and
+  0.7 GB for Outlook. The native part is about 60 MB.
 - WebKitGTK has no WebAuthn: passkeys and security keys do not work.
 - WebRTC in WebKitGTK is young; whether calls work depends on the distribution's build.
 

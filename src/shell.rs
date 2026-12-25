@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 use webkit::prelude::*;
 use webkit::{LoadEvent, NavigationType, PolicyDecisionType, WebProcessTerminationReason, WebView};
 
-const DEFAULT_MEMORY_LIMIT: i32 = 1024;
 const MINUTE: Duration = Duration::from_secs(60);
 
 /// The whole app. There is exactly one, and it lives as long as the process,
@@ -71,8 +70,8 @@ fn run_js(view: &WebView, code: &str) {
 }
 
 /// Browser-grade settings, minus what a single app page never needs.
-fn web_settings() -> webkit::Settings {
-    webkit::Settings::builder()
+fn web_settings(p: &Profile) -> webkit::Settings {
+    let settings = webkit::Settings::builder()
         .enable_webrtc(true)
         .enable_media_stream(true)
         .media_playback_requires_user_gesture(false)
@@ -82,13 +81,18 @@ fn web_settings() -> webkit::Settings {
         .enable_smooth_scrolling(true)
         .enable_page_cache(false)
         .enable_developer_extras(std::env::var_os("M365_DEBUG").is_some())
-        .build()
+        .enable_write_console_messages_to_stdout(std::env::var_os("M365_DEBUG").is_some())
+        .build();
+    if let Some(agent) = std::env::var("M365_USER_AGENT").ok().as_deref().or(p.user_agent) {
+        settings.set_user_agent(Some(agent));
+    }
+    settings
 }
 
 impl Shell {
     pub fn new(p: &'static Profile, app: &adw::Application) -> &'static Shell {
         let settings = Settings::load(p);
-        let limit = settings.int("memory-limit", DEFAULT_MEMORY_LIMIT);
+        let limit = settings.int("memory-limit", p.memory_limit);
 
         // WebKit sheds caches and collects garbage at these marks by itself.
         // It never kills: a page over the limit may be in a call.
@@ -125,7 +129,7 @@ impl Shell {
             .web_context(&context)
             .network_session(&session)
             .user_content_manager(&content)
-            .settings(&web_settings())
+            .settings(&web_settings(p))
             .vexpand(true)
             .build();
 
@@ -363,6 +367,18 @@ impl Shell {
 
     // -------------------------------------------------------- command line
     pub fn start(&'static self, first: bool, hidden: bool, urls: &[String]) {
+        // Debug runs: how far the page got, without showing any content.
+        if first && std::env::var_os("M365_DEBUG").is_some() {
+            glib::timeout_add_seconds_local(4, move || {
+                let code = "JSON.stringify({host:location.host,error:/something went wrong|unsupported/i.test(document.body?.innerText??''),\
+                    text:document.body?.innerText.length,rows:document.querySelectorAll('[role=option],[role=treeitem],[role=listitem]').length,\
+                    platform:navigator.platform,at:Math.round(performance.now()/1000)})";
+                self.view.evaluate_javascript(code, None, None, gio::Cancellable::NONE, |r| {
+                    debug("page", &r.map(|v| v.to_str().to_string()).unwrap_or_else(|e| e.to_string()));
+                });
+                glib::ControlFlow::Continue
+            });
+        }
         let mut present = !hidden && urls.is_empty();
         let mut page = None;
         for url in urls {
@@ -563,7 +579,7 @@ impl Shell {
     /// tab instead and never shows.
     fn popup(&'static self, opener: Option<&WebView>) -> WebView {
         let content = webkit::UserContentManager::new();
-        let builder = WebView::builder().user_content_manager(&content).settings(&web_settings());
+        let builder = WebView::builder().user_content_manager(&content).settings(&web_settings(self.p));
         let view = match opener {
             Some(o) => builder.related_view(o).build(),
             None => builder.web_context(&self.context).network_session(&self.session).build(),
@@ -836,7 +852,7 @@ impl Shell {
     /// at is over the limit, its process is replaced by a fresh one -- never
     /// during a call, a download, or with a message half written.
     fn check_memory(&'static self) {
-        let limit = self.settings.int("memory-limit", DEFAULT_MEMORY_LIMIT) as u64;
+        let limit = self.settings.int("memory-limit", self.p.memory_limit) as u64;
         let idle = self.hidden_since.get().is_some_and(|t| t.elapsed() >= 10 * MINUTE);
         let rested = self.last_recycle.get().is_none_or(|t| t.elapsed() >= 60 * MINUTE);
         if limit == 0 || !idle || !rested || !self.ready.get() || self.quiet_reason().is_some() || memory::web_processes() < limit {
@@ -931,7 +947,7 @@ impl Shell {
         let limit = adw::SpinRow::with_range(0.0, 8192.0, 128.0);
         limit.set_title(tr("Memory Limit (MiB)", "Speichergrenze (MiB)"));
         limit.set_subtitle(tr("A hidden page above it is restarted; 0 turns this off", "Darüber wird die unsichtbare Seite neu gestartet; 0 schaltet das ab"));
-        limit.set_value(self.settings.int("memory-limit", DEFAULT_MEMORY_LIMIT) as f64);
+        limit.set_value(self.settings.int("memory-limit", self.p.memory_limit) as f64);
         limit.connect_value_notify(move |r| self.settings.set_ints(&[("memory-limit", r.value() as i32)]));
         let memory = adw::PreferencesGroup::new();
         memory.add(&limit);

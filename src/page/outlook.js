@@ -3,6 +3,12 @@
   if (window.__m365Outlook) return;
   window.__m365Outlook = true;
 
+  // The server only accepts a macOS user agent (see lib.rs); the page itself
+  // should know it runs on Linux, or its shortcuts would want a Cmd key.
+  const agent = navigator.userAgent.replace(/\(Macintosh[^)]*\)/, '(X11; Linux x86_64)');
+  Object.defineProperty(Navigator.prototype, 'userAgent', { configurable: true, get: () => agent });
+  Object.defineProperty(Navigator.prototype, 'appVersion', { configurable: true, get: () => agent.slice(8) });
+
   // ---- unread mail ---------------------------------------------------------
   // The folder pane is not drawn while the window is hidden, so the count comes
   // from Outlook's own data: the start-up document, then its push channel.
