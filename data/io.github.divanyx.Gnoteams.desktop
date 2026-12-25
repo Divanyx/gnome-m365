@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Gnoteams
+GenericName=Microsoft Teams
+Comment=Teams chats, calls and meetings
+Comment[de]=Teams-Chats, Anrufe und Besprechungen
+Exec=gnoteams %U
+Icon=io.github.divanyx.Gnoteams
+Terminal=false
+Categories=GTK;GNOME;Network;InstantMessaging;VideoConference;
+Keywords=teams;microsoft;chat;meeting;call;besprechung;
+MimeType=x-scheme-handler/msteams;
+StartupNotify=true
+StartupWMClass=io.github.divanyx.Gnoteams
+SingleMainWindow=true
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit
+Name[de]=Beenden
+Exec=gnoteams --quit

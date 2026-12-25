@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=Gnoutlook
+GenericName=Microsoft Outlook
+Comment=Outlook mail and calendar
+Comment[de]=Outlook-Mail und -Kalender
+Exec=gnoutlook %U
+Icon=io.github.divanyx.Gnoutlook
+Terminal=false
+Categories=GTK;GNOME;Network;Email;Calendar;Office;
+Keywords=outlook;microsoft;mail;email;calendar;kalender;
+MimeType=x-scheme-handler/mailto;
+StartupNotify=true
+StartupWMClass=io.github.divanyx.Gnoutlook
+SingleMainWindow=true
+Actions=compose;quit;
+
+[Desktop Action compose]
+Name=New Message
+Name[de]=Neue Nachricht
+Exec=gnoutlook mailto:
+
+[Desktop Action quit]
+Name=Quit
+Name[de]=Beenden
+Exec=gnoutlook --quit
