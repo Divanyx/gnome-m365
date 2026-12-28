@@ -63,7 +63,19 @@ fn parse(url: &str) -> Option<Parts> {
 }
 
 fn is_signin(p: &Parts) -> bool {
-    SIGNIN.iter().any(|s| p.host == *s || p.host.strip_suffix(s).is_some_and(|r| r.ends_with('.')))
+    signin_host(&p.host)
+}
+
+pub fn signin_host(host: &str) -> bool {
+    SIGNIN.iter().any(|s| host == *s || host.strip_suffix(s).is_some_and(|r| r.ends_with('.')))
+}
+
+/// The fragment page/teams.js marks its own sign-in window with.
+pub const SIGNIN_MARK: &str = "#gnoteams-signin";
+
+/// Where Microsoft sends the browser once a sign-in is through.
+pub fn signin_done(app: App, url: &str) -> bool {
+    parse(url).is_some_and(|p| is_app(&p, app) && p.path == "/v2/authv2")
 }
 
 fn is_app(p: &Parts, app: App) -> bool {
@@ -192,6 +204,16 @@ mod tests {
         ] {
             assert_eq!(classify(app, url), want, "{app:?} {url}");
         }
+    }
+
+    #[test]
+    fn signin() {
+        assert!(signin_host("login.microsoftonline.com"));
+        assert!(signin_host("autologon.microsoftazuread-sso.com"));
+        assert!(!signin_host("evillogin.microsoftonline.com.example"));
+        assert!(signin_done(App::Teams, "https://teams.cloud.microsoft/v2/authv2#code=x"));
+        assert!(!signin_done(App::Teams, "https://teams.cloud.microsoft/v2/"));
+        assert!(!signin_done(App::Teams, "https://evil.example/v2/authv2"));
     }
 
     #[test]

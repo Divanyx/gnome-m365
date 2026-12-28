@@ -406,9 +406,9 @@ impl Shell {
             return;
         }
         match page {
-            Some(url) if first => self.view.load_uri(&url),
+            Some(url) if first => self.restore_signin(move || self.view.load_uri(&url)),
             Some(url) => self.navigate(&url),
-            None if first => self.view.load_uri(self.p.home),
+            None if first => self.restore_signin(move || self.view.load_uri(self.p.home)),
             None => {}
         }
         if present {
@@ -443,6 +443,28 @@ impl Shell {
             memory::web_processes(),
             { let s = self.style.borrow(); format!("dark={} bg={} accent={}", s.palette.dark, s.palette.bg, s.palette.accent) },
         )
+    }
+
+    /// The app renews its sign-in in a hidden frame, which only gets cookies
+    /// marked SameSite=None. libsoup 3.8 reads those back from disk as Lax, so
+    /// after a restart the frame would find nobody signed in.
+    fn restore_signin(&'static self, then: impl FnOnce() + 'static) {
+        let Some(jar) = self.session.cookie_manager() else { return then() };
+        let manager = jar.clone();
+        jar.all_cookies(gio::Cancellable::NONE, move |list| {
+            glib::spawn_future_local(async move {
+                let mut fixed = 0;
+                for mut c in list.unwrap_or_default() {
+                    let host = c.domain().unwrap_or_default().trim_start_matches('.').to_lowercase();
+                    if links::signin_host(&host) && c.is_secure() && c.same_site_policy() == webkit::soup::SameSitePolicy::Lax {
+                        c.set_same_site_policy(webkit::soup::SameSitePolicy::None);
+                        fixed += manager.add_cookie_future(&c).await.is_ok() as u32;
+                    }
+                }
+                debug("cookies", &format!("{fixed} sign-in cookies restored"));
+                then();
+            });
+        });
     }
 
     /// Shows a page of the app, in place where the running client can do that.
@@ -565,12 +587,31 @@ impl Shell {
             if !signing_in && self.route(&url) {
                 return None;
             }
-            Some(self.popup(Some(v)).upcast())
+            let popup = self.popup(Some(v));
+            if url.ends_with(links::SIGNIN_MARK) {
+                self.finish_signin(&popup);
+            }
+            Some(popup.upcast())
         });
         view.connect_permission_request(move |v, r| self.permission(v, r));
         view.connect_show_notification(move |_, n| {
             self.notify(n);
             true
+        });
+    }
+
+    /// Signed in again: the window goes, and the app starts over with it.
+    fn finish_signin(&'static self, popup: &WebView) {
+        popup.connect_load_changed(move |v, e| {
+            if e == LoadEvent::Finished && links::signin_done(self.p.app, &v.uri().unwrap_or_default()) {
+                let window = v.root().and_downcast::<gtk::Window>();
+                glib::idle_add_local_once(move || {
+                    if let Some(w) = window {
+                        w.destroy();
+                    }
+                    self.reload();
+                });
+            }
         });
     }
 
@@ -705,6 +746,9 @@ impl Shell {
             content.add_style_sheet(&webkit::UserStyleSheet::new(&style.css, Frames::AllFrames, UserStyleLevel::User, allow, &[]));
         }
         let mut code = include_str!("page/common.js").to_string();
+        if self.p.app == App::Teams {
+            code += include_str!("page/teams.js");
+        }
         if self.p.app == App::Outlook {
             code += include_str!("page/outlook.js");
             code += &format!("window.__m365Ramp?.({});", self.ramp());
